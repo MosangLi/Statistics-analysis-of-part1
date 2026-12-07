@@ -1,0 +1,242 @@
+'''
+==========================================================================
+MPHY0044 - REACTION TIME LAB
+
+Aim of the code:
+Run experiment 1 as defined in the lab handout
+adapted this code for experiment iii in reaction time project, choice reaction time experiment
+Pilar's notes: It works. It is easy to define how many stimulus or ticks we
+want to have, but it gives "holes" in the data.
+=========================================================================
+'''
+
+# Import libraries
+#====================
+from time import sleep_ms, ticks_ms
+from machine import Pin, ADC
+import random
+
+#Define file to save data and open it
+#Note: Once data collection terminates download ***.txt file from ESP32 memory to local drive.
+#===============================
+
+
+FILENAME = "part2_silence.csv" # Change filename for each condition so data stays separate
+
+
+# Define general variables
+# ============================
+# Total number of readings in the experiment
+break_every = 20 # Total number of readings for each tick cycle
+break_duration = 5000  #duration of the break in milliseconds
+delta_t= 50 # Time in between readings, given in milliseconds
+N_stimulus1 = 100 # Total number of ticks in the force sensor1 expected from volunteer
+time_start= ticks_ms() # Time at the start of running the code
+F_threshold = 50 # Threshold that indicates when a force sensor has been touched (obtained from earlier)
+#Define temporal variables
+
+try:
+    file = open(FILENAME, "w") # "w" creates a fresh file each run; use "a" to append
+    header = "Trial,Expected_LED,Pressed_Sensor,Reaction_Time_ms\n"
+    file.write(header)
+    file.flush()
+    print("Recording to:", FILENAME)
+except OSError:
+    print("Error opening file on ESP32 memory.")
+
+
+#Define the LEDs and force sensors according to their pin numbers
+# ===============================================
+#LEDs start from left to right (LEDs 1-4) and then the LED in the second row (LED5).
+# Force sensors start from left to right (sensor 1-4).
+
+led1 = Pin(10, Pin.OUT)  # Colour = Red
+led2 = Pin(9, Pin.OUT)  # Colour = Yellow
+led3 = Pin(26, Pin.OUT)  # Colour = Green
+led4 = Pin(25, Pin.OUT)  # Colour = Blue
+led5 = Pin(27, Pin.OUT)   # Colour = White
+
+# ADC force sensors, from the Analogue to Digital pins (IN order).
+sensor1 = ADC(Pin(36))
+sensor2 = ADC(Pin(39))
+sensor3 = ADC(Pin(34))
+sensor4 = ADC(Pin(35))
+
+# Controlling the LEDs : Count down from 4
+# =========================================
+#Note:
+#LED.value(0) sets the LED to OFF
+#LED.value(1) sets the LED to ON
+
+# Set all LEDs to OFF
+led1.value(0)
+led2.value(0)
+led3.value(0)
+led4.value(0)
+led5.value(0)
+sleep_ms(1000) #delay of 1000ms = 1s
+
+# Set up count down for data recording. LEDs 1 to 4 switch ON one at the time 
+# in intervals of 1 second. Then LED 5 goes ON, and the recording start.
+
+led1.value(1)
+sleep_ms(1000)
+led2.value(1)
+sleep_ms(1000)
+led3.value(1)
+sleep_ms(1000)
+led4.value(1)
+sleep_ms(1000)
+
+
+led1.value(0)
+led2.value(0)
+led3.value(0)
+led4.value(0)
+led5.value(1) #Indicate that recording starts by switching LED5 ON
+sleep_ms(1000)
+
+
+# Experimental protocol for data collection
+# ==========================================
+
+#Set up temporal variables
+time_of_trigger = 0 # Time at which a trigger occurs (LED1 turns ON)
+time_of_reaction = 0 # Time at which the reaction occurs (volunteer first touches sensor 1)
+reaction_time = 0 # Time from trigger to start of reaction
+
+counter_breaks = 0  #use counter to keep track of amount of stimuli to know when to give breaks
+
+# Main loop, running data collection for the desired number of ticks in sensor 1 (N_ticks1)
+for n in range(1, N_stimulus1+1):
+    
+    
+    if counter_breaks == break_every:  
+        print("break")
+        led5.value(0)         
+        led1.value(0)         # Ensure all stimulus LEDs are turned OFF
+        led2.value(0)
+        led3.value(0)
+        led4.value(0)
+        sleep_ms(break_duration)
+        counter_breaks = 0 #resets counting when reaching 20 repeats (this is when we want to give the break)
+    led5.value(1) #turning the white light on which indicates the person that break is over
+    sleep_ms(500) #pause between indicating person break is over and restarting the flashing of lights
+   
+    counter_breaks += 1  #add one to the counter every time the main loop has run 
+    
+    
+    randLED = random.randint (1,4)
+    choice = random.randint(1000, 1500)
+    sleep_ms(choice)
+    
+    
+    
+    
+    # Assign the correct LED and sensor using 4 if statements
+    if randLED == 1:
+        active_led = led1
+        active_sensor = sensor1
+    elif randLED == 2:
+        active_led = led2
+        active_sensor = sensor2
+    elif randLED == 3:
+        active_led = led3
+        active_sensor = sensor3
+    elif randLED == 4:
+        active_led = led4
+        active_sensor = sensor4
+        
+    print(randLED)
+    print(active_led)
+        
+    tick_ON = False # Binary parameter. Indicates if the sensor 1 has been touched (value =TRUE) or not (value =FALSE). In every iteration we start it as FALSE
+    first_pressed_sensor = 0
+    reaction_time = -1
+    
+    
+    active_led.value(1) # Turns on randomly chosen LED stimulus
+    time_of_trigger = ticks_ms() - time_start # Time at which the trigger took place
+    # Second loop for data collection
+    for i in range(1, break_every):
+        
+         
+        #this reads all the senors simultaneously to catch if there  are any wrong presses
+        correct1 = sensor1.read()
+        correct2 = sensor2.read()
+        correct3 = sensor3.read()
+        correct4 = sensor4.read()
+        
+                
+        timestamp = ticks_ms() - time_start # Time between stimulus and pressing the sensor (in ms)
+        
+        #here we are checking if any of the sensors where pressed
+        
+        pressed_sensor = 0  #use this to create a variable named pressed_sensor to use it for the if statements
+        
+        if correct1 >= F_threshold: pressed_sensor = 1
+        elif correct2 >= F_threshold: pressed_sensor = 2
+        elif correct3 >= F_threshold: pressed_sensor = 3
+        elif correct4 >= F_threshold: pressed_sensor = 4
+        
+        if pressed_sensor > 0 and tick_ON == False:  #this checks if any of the sensors are pressed and ensures it is the first time pressing the sensor (because if tick_ON = true this means it would have already been pressed)
+        
+            time_of_reaction = timestamp
+            reaction_time = time_of_reaction - time_of_trigger
+            first_pressed_sensor = pressed_sensor
+            tick_ON = True
+            active_led.value(0)
+        
+        #checking if it is the correct sensor that was pressed
+            if pressed_sensor == randLED:
+                 print(f"Trial {n}: CORRECT! Reaction time = {reaction_time} ms")
+            else: 
+                 print(f"Trial {n}: WRONG SENSOR! Pressed {pressed_sensor}, expected {randLED}")
+        
+        # Format data string to record data
+        #------------------------------------------
+        # One row of data contains: (N_cycle, i or datapoint, timestamp, Sensor1, Led1)
+        data = (
+            f"{n}, {i}, {timestamp}, {pressed_sensor}, {randLED}"
+        )
+
+        # Log and print data
+        print(data) #This prints the row of data in the Shell screen
+        #------------------------------------------------
+        
+        # Check if the sensor has been touched for first time since the trigger,
+        # and record the time when this happened
+        #------------------------------------------------------------------------------
+        
+     
+        #------------------------------------------------------------------------------
+            
+        sleep_ms(delta_t)
+        
+       
+       
+    active_led.value(0) #this ensures that the LED is turned off even if the person doesn't press it
+    
+    led1.value (0)
+    # Format and write one clean CSV row per trial
+    row = f"{n},{randLED},{first_pressed_sensor},{reaction_time}\n"
+    print(f"Trial {n} | Expected: {randLED} | Pressed: {first_pressed_sensor} | RT: {reaction_time} ms")
+    file.write(row)
+    file.flush() # Flush immediately after every trial so no data is lost if unplugged
+    
+    sleep_ms(3000) # Leave 3 second gap between triggers
+    
+
+
+#Indicate that recording stops
+file.flush()
+file.close()
+led5.value(0)
+print("Experiment complete. Data saved to:", FILENAME)
+led5.value(0)
+print("Experiment complete") 
+
+
+
+
+
